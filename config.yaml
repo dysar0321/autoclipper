@@ -1,0 +1,49 @@
+# Copy and edit this file, then pass it with --config config.yaml.
+min_clip_seconds: 20
+max_clip_seconds: 90
+min_gap_seconds: 8
+sentence_gap_seconds: 1.0
+silence_gap_seconds: 1.25
+max_processing_minutes: 90
+audio_sample_rate: 22050
+crop_margin: 0.25
+
+scoring_weights:
+  audio: 0.35
+  text: 0.65
+
+text_weights:
+  hook: 0.30
+  emotion: 0.25
+  humor: 0.20
+  quotability: 0.25
+
+caption:
+  font_name: Montserrat ExtraBold  # Anton and Impact are installed fallbacks
+  font_size: 88
+  primary_color: '&H00FFFFFF'       # white (ASS BGR hex)
+  highlight_color: '&H0000FF00'     # green for emphasis words
+  outline_color: '&H00000000'       # black stroke
+  back_color: '&H00000000'          # transparent background box
+  outline: 6                        # thick stroke — core MrBeast look
+  shadow: 0
+  margin_v: 410                     # distance from bottom of 1920px canvas
+  words_per_event: 1                # 1 = word-by-word; up to 3 for phrase mode
+  pop_scale: 118                    # entry scale % (animates back to 100%)
+  jitter: false                     # subtle per-word rotation jitter
+  highlight_keywords: true          # color emphasis words differently
+
+ollama:
+  url: http://127.0.0.1:11434/api/generate
+  model: llama3.1:8b
+
+# To use an OpenAI-compatible endpoint instead of Ollama, set:
+# llm:
+#   provider: openai_compatible
+#   url: https://your-endpoint.example/v1/chat/completions
+#   model: your-model
+# and export AUTOCLIPPER_API_KEY. The default remains fully local.
+llm:
+  provider: ollama
+  url: ''
+  model: ''

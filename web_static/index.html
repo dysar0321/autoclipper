@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Autoclipper</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><main>
+<header>
+  <p class="eyebrow">LOCAL VIDEO STUDIO</p>
+  <h1>Autoclipper</h1>
+  <p>Choose the moments. We'll make them vertical.</p>
+</header>
+
+<!-- ── GROQ SETTINGS PANEL ─────────────────────────────────────────── -->
+<section class="panel" id="groqPanel">
+  <div class="groqHeader">
+    <h2>Groq AI <span class="modeBadge" id="modeBadge">OFF — fully local</span></h2>
+    <label class="toggle" aria-label="Use Groq AI">
+      <input type="checkbox" id="useGroq">
+      <span class="slider"></span>
+    </label>
+  </div>
+  <div id="groqFields" hidden>
+    <label>Groq API key
+      <input type="password" id="groqKey" placeholder="gsk_…" autocomplete="off" spellcheck="false">
+      <small class="hint">Stored only in this browser tab — never sent anywhere except Groq's API. Get one free at <a href="https://console.groq.com" target="_blank" rel="noopener">console.groq.com</a>.</small>
+    </label>
+    <ul class="groqFeatures">
+      <li>⚡ Whisper Large v3 Turbo transcription (faster + more accurate)</li>
+      <li>🧠 Llama 3 reads your direction prompt for structured settings</li>
+      <li>🎯 Smart emphasis detection — one call per clip, no guessing</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ── UPLOAD ──────────────────────────────────────────────────────── -->
+<section id="upload" class="panel">
+  <h2>1. Add source video</h2>
+  <label class="drop">
+    <input id="file" type="file" accept="video/*">
+    <span>Choose a video file</span>
+    <small>MP4, MOV, MKV, WebM, or AVI</small>
+  </label>
+  <p id="uploadStatus"></p>
+</section>
+
+<!-- ── EDITOR ─────────────────────────────────────────────────────── -->
+<section id="editor" hidden>
+  <div class="grid">
+    <div class="panel player">
+      <video id="video" controls></video>
+      <div class="controls">
+        <button id="setStart">Set start</button>
+        <button id="setEnd">Set end</button>
+        <span id="clock">00:00</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>2. Edit clips</h2>
+      <div id="ranges"></div>
+      <button id="add" class="quiet">+ Add range</button>
+
+      <label>Whisper model
+        <select id="model">
+          <option value="tiny">Tiny — faster</option>
+          <option value="base" selected>Base — balanced</option>
+          <option value="small">Small — more accurate</option>
+        </select>
+      </label>
+
+      <label>Caption style
+        <select id="captionPreset">
+          <option value="mrbeast">MrBeast Bold</option>
+          <option value="clean">Clean Minimal</option>
+          <option value="yellow">Yellow Pop</option>
+        </select>
+      </label>
+
+      <label>Crop framing <span id="cropLabel">Balanced (25%)</span>
+        <input id="cropMargin" type="range" min="0" max="0.6" step="0.05" value="0.25">
+      </label>
+
+      <button id="suggest" class="quiet">Suggest clips (optional)</button>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>3. Direction for this batch</h2>
+    <textarea id="prompt" placeholder="Example: Bold yellow captions. Keep it punchy. No highlight colors. No captions. Top of screen."></textarea>
+    <button id="process">Process selected clips</button>
+  </section>
+</section>
+
+<!-- ── PROGRESS ───────────────────────────────────────────────────── -->
+<section id="progress" class="panel" hidden>
+  <div class="progressHead">
+    <h2 id="stage">Preparing…</h2>
+    <span class="modeBadge" id="progressMode"></span>
+  </div>
+  <div class="bar"><i id="bar"></i></div>
+  <p id="detail"></p>
+</section>
+
+<!-- ── RESULTS ────────────────────────────────────────────────────── -->
+<section id="results" hidden>
+  <div class="resultsHead">
+    <h2>Finished clips</h2>
+    <a id="zip" class="button">Download all (.zip)</a>
+  </div>
+  <div id="resultGrid" class="resultGrid"></div>
+</section>
+
+</main>
+<script src="/static/app.js"></script>
+</body></html>

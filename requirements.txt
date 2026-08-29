@@ -1,0 +1,14 @@
+faster-whisper>=1.0.0
+opencv-python>=4.8.0
+librosa>=0.10.0
+numpy>=1.24.0
+PyYAML>=6.0
+# Provides a self-contained FFmpeg executable when a system installation is unavailable.
+imageio-ffmpeg>=0.6.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.12
+# Loads GROQ_API_KEY (and any other secrets) from a local .env file at startup.
+python-dotenv>=1.0.0
+# Optional convenience client; the CLI itself uses Ollama's local HTTP API.
+# ollama>=0.3.0

@@ -1,0 +1,27 @@
+:root{font-family:Inter,ui-sans-serif,system-ui;background:#0b1020;color:#eef2ff}*{box-sizing:border-box}body{margin:0}main{max-width:1120px;margin:auto;padding:48px 22px 80px}header{margin-bottom:28px}h1{font-size:48px;margin:4px 0}.eyebrow{color:#36d399;font-weight:800;letter-spacing:.12em;font-size:12px}.panel{background:#141c31;border:1px solid #253150;border-radius:16px;padding:22px;margin:16px 0}h2{margin-top:0;font-size:18px}.drop{min-height:155px;border:1px dashed #5270ad;display:grid;place-content:center;text-align:center;border-radius:12px;cursor:pointer}.drop input{display:none}.drop span{font-weight:700;font-size:20px}.drop small{color:#a6b2ce;margin-top:8px}.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:16px}.player video{width:100%;max-height:460px;background:#020617;border-radius:10px}.controls{display:flex;gap:8px;align-items:center;margin-top:12px}button,.button{background:#36d399;color:#06261e;border:0;border-radius:8px;padding:10px 14px;font-weight:800;cursor:pointer;text-decoration:none;display:inline-block}.quiet{background:#263656;color:#dce7ff;margin-top:12px}label{display:block;margin:12px 0;color:#b9c7e7}select,textarea,input{width:100%;margin-top:6px;padding:10px;border-radius:8px;border:1px solid #36466d;background:#0c1427;color:white}textarea{min-height:85px}.range{display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;margin:8px 0}.range button{background:#4a2331;color:#ffdce5}.bar{height:10px;background:#0b1020;border-radius:99px;overflow:hidden}.bar i{display:block;background:#36d399;height:100%;width:0%;transition:width .3s}.resultsHead{display:flex;justify-content:space-between;align-items:center}.resultGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}.clip{background:#141c31;border-radius:14px;padding:12px}.clip video{width:100%;border-radius:8px}.clip p{color:#b9c7e7;font-size:13px}@media(max-width:700px){.grid{grid-template-columns:1fr}.range{grid-template-columns:1fr 1fr}.range input:nth-child(3){grid-column:span 2}}
+
+/* ── Groq panel ─────────────────────────────────────────────────────── */
+.groqHeader{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.groqHeader h2{margin:0}
+.groqFeatures{margin:12px 0 0;padding:0 0 0 18px;color:#b9c7e7;font-size:13px;line-height:1.8}
+
+/* Mode badge — default (off) */
+.modeBadge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.08em;padding:3px 9px;border-radius:99px;background:#1f2d4a;color:#7a92c0;vertical-align:middle;margin-left:8px}
+.modeBadge.warn{background:#3b2a0a;color:#f5a623}
+.modeBadge.active{background:#0d3325;color:#36d399}
+
+/* Toggle switch */
+.toggle{position:relative;display:inline-flex;align-items:center;cursor:pointer;width:44px;height:24px;flex-shrink:0}
+.toggle input{opacity:0;width:0;height:0;position:absolute}
+.slider{position:absolute;inset:0;background:#253150;border-radius:99px;transition:background .2s}
+.slider::before{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+.toggle input:checked+.slider{background:#36d399}
+.toggle input:checked+.slider::before{transform:translateX(20px)}
+
+/* Hint text under inputs */
+.hint{display:block;margin-top:6px;font-size:12px;color:#7a92c0}
+.hint a{color:#36d399}
+
+/* Progress header with mode badge */
+.progressHead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.progressHead h2{margin:0}
