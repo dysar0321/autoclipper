@@ -60,6 +60,8 @@ DEFAULTS = {
     "max_processing_minutes": 90,
     "audio_sample_rate": 22050,
     "crop_margin": 0.25,
+    "layout_mode": "fit",          # "fit" = letterbox (default) | "crop" = face-tracked crop
+    "background_fill": "blur",     # "blur" | "black" — fill behind the horizontal video in fit mode
     "scoring_weights": {"audio": 0.35, "text": 0.65},
     "text_weights": {"hook": 0.30, "emotion": 0.25, "humor": 0.20, "quotability": 0.25},
     "caption": {
@@ -72,7 +74,9 @@ DEFAULTS = {
         "outline": 6,
         "shadow": 0,
         "margin_v": 410,
-        "words_per_event": 1,
+        "words_per_event": 4,       # 3–5 word chunks; overridden by caption_group_min/max
+        "caption_group_min": 3,     # minimum words per caption chunk
+        "caption_group_max": 5,     # maximum words per caption chunk
         "pop_scale": 118,
         "jitter": False,
         "highlight_keywords": True,
@@ -488,6 +492,59 @@ def is_emphasis_word(word: str) -> bool:
     })
 
 
+def _build_fit_filter(
+    src_w: int,
+    src_h: int,
+    out_w: int,
+    out_h: int,
+    background_fill: str,
+    video_input_index: int = 0,
+) -> tuple[str, int, int, int, int]:
+    """Build an ffmpeg filtergraph for the letterbox (fit) layout.
+
+    The horizontal source is scaled to fill the canvas width (out_w), then
+    vertically centred in the portrait canvas (out_h).  The space above and
+    below is filled with either a boxblur-scaled version of the same video or
+    solid black.
+
+    Returns (filtergraph_string, video_y, video_h, upper_zone_h, lower_zone_h)
+    where:
+      video_y      — top edge of the scaled video within the canvas (pixels)
+      video_h      — height of the scaled video within the canvas (pixels)
+      upper_zone_h — free pixels above the video (title zone)
+      lower_zone_h — free pixels below the video (caption zone)
+    """
+    # Scale source to canvas width, preserving AR.
+    scaled_h = int(out_w * src_h / src_w)
+    # Ensure even numbers for libx264.
+    scaled_h = scaled_h if scaled_h % 2 == 0 else scaled_h - 1
+    video_y = (out_h - scaled_h) // 2
+    upper_zone_h = video_y
+    lower_zone_h = out_h - video_y - scaled_h
+
+    inp = f"[{video_input_index}:v]"
+
+    if background_fill == "blur":
+        # Background: scale source to fill the full canvas (may crop), then boxblur.
+        # Foreground: scale to canvas width, overlay centred.
+        fg_label = "[fg]"
+        bg_label = "[bg]"
+        filtergraph = (
+            f"{inp}scale={out_w}:{out_h}:force_original_aspect_ratio=increase,"
+            f"crop={out_w}:{out_h},boxblur=20:5{bg_label};"
+            f"{inp}scale={out_w}:{scaled_h}:flags=lanczos{fg_label};"
+            f"{bg_label}{fg_label}overlay=0:{video_y},setsar=1"
+        )
+    else:
+        # Solid black background via pad.
+        filtergraph = (
+            f"{inp}scale={out_w}:{scaled_h}:flags=lanczos,"
+            f"pad={out_w}:{out_h}:0:{video_y}:black,setsar=1"
+        )
+
+    return filtergraph, video_y, scaled_h, upper_zone_h, lower_zone_h
+
+
 def write_ass(
     path: Path,
     words: list[Word],
@@ -495,44 +552,153 @@ def write_ass(
     end: float,
     caption: dict,
     emphasis_indices: set[int] | None = None,
+    title: str = "",
+    canvas_w: int = 1080,
+    canvas_h: int = 1920,
+    caption_zone_top: int | None = None,   # top of caption zone in canvas pixels
+    caption_zone_bottom: int | None = None, # bottom of caption zone in canvas pixels
+    title_zone_top: int = 0,
+    title_zone_bottom: int | None = None,
 ) -> None:
     """Write an ASS subtitle file for the clip time range [start, end].
 
-    emphasis_indices: optional set of 0-based indices into *words* (the full
-    word list, not the visible slice) that should receive the highlight color.
-    When provided (from groq_client.detect_emphasis) it overrides the
-    heuristic is_emphasis_word() check for those positions.  The heuristic
-    still applies to words NOT covered by the Groq result.
+    Words are grouped into chunks of caption_group_min–caption_group_max words
+    (breaking early on punctuation or a pause ≥ 0.4 s), displayed together.
+    Each chunk gets a single pop-scale entrance animation; emphasis words within
+    the chunk get the accent color while the rest stay in the primary color —
+    achieved via inline \\1c override tags per word.
+
+    title: optional one-line headline rendered statically in the upper zone.
+
+    caption_zone_top/bottom: pixel bounds of the caption area. When None the
+    legacy crop-mode position (\\pos centred at y=1510) is used.
     """
+    # ── zone geometry ────────────────────────────────────────────────────
+    if caption_zone_top is not None and caption_zone_bottom is not None:
+        cap_cx = canvas_w // 2
+        cap_cy = (caption_zone_top + caption_zone_bottom) // 2
+        cap_pos = f"\\pos({cap_cx},{cap_cy})"
+        cap_alignment = "\\an5"   # centred both axes around the pos point
+    else:
+        # Legacy: bottom-centred overlay position used in crop mode.
+        cap_pos = "\\pos(540,1510)"
+        cap_alignment = "\\an2"
+
+    if title_zone_bottom is None:
+        title_zone_bottom = canvas_h // 4
+
+    # ── word grouping ────────────────────────────────────────────────────
     visible = [w for w in words if w.end >= start and w.start <= end]
-    # Build a mapping from visible-word index → global word index so
-    # Groq's 0-based indices into the full word list are honoured correctly.
     global_indices = [i for i, w in enumerate(words) if w.end >= start and w.start <= end]
 
-    words_per_event = max(1, min(3, int(caption.get("words_per_event", 1))))
+    grp_min = max(1, int(caption.get("caption_group_min", 3)))
+    grp_max = max(grp_min, min(8, int(caption.get("caption_group_max", 5))))
+
+    def _should_break(idx: int) -> bool:
+        """True if we should end the current chunk before word at idx."""
+        if idx <= 0 or idx >= len(visible):
+            return False
+        # Break on punctuation at end of previous word.
+        prev = visible[idx - 1].word.rstrip()
+        if prev and prev[-1] in ".!?,;:":
+            return True
+        # Break on a pause ≥ 0.4 s.
+        gap = visible[idx].start - visible[idx - 1].end
+        return gap >= 0.4
+
+    groups: list[list[int]] = []   # each inner list: indices into visible[]
+    chunk: list[int] = []
+    for i, _ in enumerate(visible):
+        if chunk and (
+            (len(chunk) >= grp_min and _should_break(i)) or
+            len(chunk) >= grp_max
+        ):
+            groups.append(chunk)
+            chunk = []
+        chunk.append(i)
+    if chunk:
+        groups.append(chunk)
+
+    # ── build dialogue events ────────────────────────────────────────────
     lines = []
-    for offset in range(0, len(visible), words_per_event):
-        group = visible[offset:offset + words_per_event]
+    for g_idx, group_vis_indices in enumerate(groups):
+        group = [visible[i] for i in group_vis_indices]
         if not group:
             continue
         line_start = max(0.0, group[0].start - start)
-        next_start = visible[offset + words_per_event].start if offset + words_per_event < len(visible) else group[-1].end + 0.18
-        line_end = min(end - start, max(group[-1].end - start + 0.12, next_start - start))
-
-        # Determine emphasis: Groq indices take precedence; fall back to heuristic.
-        if emphasis_indices is not None:
-            group_global = {global_indices[offset + j] for j in range(len(group)) if offset + j < len(global_indices)}
-            emphasis = bool(caption.get("highlight_keywords", True)) and bool(group_global & emphasis_indices)
+        if g_idx + 1 < len(groups):
+            next_group_start = visible[groups[g_idx + 1][0]].start
+            line_end = min(end - start, next_group_start - start)
         else:
-            emphasis = bool(caption.get("highlight_keywords", True)) and any(is_emphasis_word(word.word) for word in group)
+            line_end = min(end - start, group[-1].end - start + 0.18)
 
-        color = caption["highlight_color"] if emphasis else caption["primary_color"]
         pop = int(caption.get("pop_scale", 118))
-        rotation = ((offset * 17) % 5 - 2) if caption.get("jitter", False) else 0
-        tags = f"{{\\an2\\pos(540,1510)\\1c{color}\\bord{caption['outline']}\\shad{caption['shadow']}\\fscx{pop}\\fscy{pop}\\frz{rotation}\\t(0,110,\\fscx100\\fscy100)}}"
-        lines.append(f"Dialogue: 0,{ass_time(line_start)},{ass_time(line_end)},Viral,,0,0,0,,{tags}{' '.join(ass_escape(word.word) for word in group)}")
-    style = caption
-    header = f"""[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Viral,{style['font_name']},{style['font_size']},{style['primary_color']},{style['highlight_color']},{style['outline_color']},{style['back_color']},-1,0,0,0,100,100,0,0,1,{style['outline']},{style['shadow']},2,60,60,{style['margin_v']},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"""
+        rotation = ((g_idx * 17) % 5 - 2) if caption.get("jitter", False) else 0
+
+        # Build per-word colored text with inline \\1c override per word.
+        word_parts = []
+        for local_j, w in enumerate(group):
+            vis_idx = group_vis_indices[local_j]
+            glob_idx = global_indices[vis_idx] if vis_idx < len(global_indices) else -1
+
+            if emphasis_indices is not None:
+                emph = bool(caption.get("highlight_keywords", True)) and glob_idx in emphasis_indices
+            else:
+                emph = bool(caption.get("highlight_keywords", True)) and is_emphasis_word(w.word)
+
+            color = caption["highlight_color"] if emph else caption["primary_color"]
+            word_parts.append(f"{{\\1c{color}}}{ass_escape(w.word)}")
+
+        text_body = " ".join(word_parts)
+
+        # Opening override block: position, border, shadow, entrance animation.
+        open_tags = (
+            f"{{{cap_alignment}{cap_pos}"
+            f"\\bord{caption['outline']}\\shad{caption['shadow']}"
+            f"\\fscx{pop}\\fscy{pop}\\frz{rotation}"
+            f"\\t(0,110,\\fscx100\\fscy100)}}"
+        )
+        lines.append(
+            f"Dialogue: 0,{ass_time(line_start)},{ass_time(line_end)},"
+            f"Viral,,0,0,0,,{open_tags}{text_body}"
+        )
+
+    # ── optional title event ─────────────────────────────────────────────
+    if title.strip():
+        title_cx = canvas_w // 2
+        title_cy = (title_zone_top + title_zone_bottom) // 2
+        title_tags = (
+            f"{{\\an5\\pos({title_cx},{title_cy})"
+            f"\\fscx105\\fscy105\\t(0,200,\\fscx100\\fscy100)}}"
+        )
+        lines.insert(
+            0,
+            f"Dialogue: 1,{ass_time(0.0)},{ass_time(end - start)},"
+            f"Title,,0,0,0,,{title_tags}{ass_escape(title.strip())}"
+        )
+
+    # ── header ───────────────────────────────────────────────────────────
+    s = caption
+    title_font_size = max(48, int(s["font_size"] * 0.72))
+    header = (
+        "[Script Info]\nScriptType: v4.00+\n"
+        f"PlayResX: {canvas_w}\nPlayResY: {canvas_h}\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, "
+        "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, "
+        "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
+        "Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: Viral,{s['font_name']},{s['font_size']},"
+        f"{s['primary_color']},{s['highlight_color']},{s['outline_color']},"
+        f"{s['back_color']},-1,0,0,0,100,100,0,0,1,"
+        f"{s['outline']},{s['shadow']},2,60,60,{s['margin_v']},1\n"
+        f"Style: Title,{s['font_name']},{title_font_size},"
+        f"{s['primary_color']},{s['highlight_color']},{s['outline_color']},"
+        f"{s['back_color']},-1,0,0,0,100,100,0,0,1,"
+        f"{s['outline']},{s['shadow']},5,60,60,60,1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
     path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -547,25 +713,103 @@ def export_clip(
     captions: bool = True,
     crop_margin: float | None = None,
     emphasis_indices: set[int] | None = None,
+    layout_mode: str | None = None,
+    clip_title: str = "",
 ) -> None:
-    width, height = 1080, 1920
-    margin = float(cfg.get("crop_margin", 0.25) if crop_margin is None else crop_margin)
-    crop_x, crop_width, crop_height = detect_crop_region(video, seg.start, seg.end - seg.start, width, height, margin)
-    seg.crop_x = crop_x
-    print(f"Clip {index}: crop {crop_width}x{crop_height} at x={crop_x} (margin {margin:.0%})", file=sys.stderr)
+    """Export one vertical clip.
+
+    layout_mode:
+      "fit"  (default) — letterbox: horizontal video centred in portrait canvas,
+                          blurred or black fill in the surrounding bands.
+      "crop"           — face-tracked crop (legacy behaviour).
+    """
+    out_w, out_h = 1080, 1920
+    mode = layout_mode or cfg.get("layout_mode", "fit")
+    fill = cfg.get("background_fill", "blur")
     destination = output / f"clip_{index:02d}.mp4"
-    # Scale after a 9:16 crop. crop_x is measured in source pixels; ffmpeg clamps it too.
-    vf = f"crop=ih*9/16:ih:{crop_x}:0,scale={width}:{height}:flags=lanczos,setsar=1"
+
+    # ── probe source dimensions ───────────────────────────────────────────
+    ffprobe = find_binary("ffprobe")
+    src_w, src_h = 1920, 1080   # safe defaults
+    if ffprobe:
+        try:
+            r = subprocess.run(
+                [ffprobe, "-v", "error", "-select_streams", "v:0",
+                 "-show_entries", "stream=width,height",
+                 "-of", "csv=p=0", str(video)],
+                capture_output=True, text=True,
+            )
+            parts = r.stdout.strip().split(",")
+            if len(parts) == 2:
+                src_w, src_h = int(parts[0]), int(parts[1])
+        except Exception:
+            pass
+
+    print(f"Clip {index}: source {src_w}x{src_h}, layout={mode}, fill={fill}", file=sys.stderr)
+
+    # ── build video filter ────────────────────────────────────────────────
+    if mode == "crop":
+        margin = float(cfg.get("crop_margin", 0.25) if crop_margin is None else crop_margin)
+        crop_x, crop_width, crop_height = detect_crop_region(
+            video, seg.start, seg.end - seg.start, out_w, out_h, margin
+        )
+        seg.crop_x = crop_x
+        print(f"Clip {index}: crop {crop_width}x{crop_height} at x={crop_x} (margin {margin:.0%})", file=sys.stderr)
+        vf = f"crop=ih*9/16:ih:{crop_x}:0,scale={out_w}:{out_h}:flags=lanczos,setsar=1"
+        # In crop mode captions overlay the video — legacy position.
+        caption_zone_top = None
+        caption_zone_bottom = None
+        title_zone_top = 0
+        title_zone_bottom = out_h // 5
+    else:
+        vf, video_y, video_h, upper_h, lower_h = _build_fit_filter(
+            src_w, src_h, out_w, out_h, fill
+        )
+        seg.crop_x = 0
+
+        # Caption zone: lower free space. Leave a small padding (8 %).
+        pad = int(lower_h * 0.08)
+        caption_zone_top = video_y + video_h + pad
+        caption_zone_bottom = out_h - pad
+        # Title zone: upper free space, vertically centred.
+        title_pad = int(upper_h * 0.1)
+        title_zone_top = title_pad
+        title_zone_bottom = upper_h - title_pad
+        print(
+            f"Clip {index}: fit layout — video at y={video_y} h={video_h}, "
+            f"title zone 0–{upper_h}, caption zone {caption_zone_top}–{caption_zone_bottom}",
+            file=sys.stderr,
+        )
+
+    # ── burn captions ─────────────────────────────────────────────────────
     if captions:
         ass = tempdir / f"clip_{index:02d}.ass"
-        # Resolve the font before writing the ASS file so libass gets a name it
-        # can actually find, with graceful fallback if the requested font is missing.
         caption_cfg = dict(cfg["caption"])
         caption_cfg["font_name"] = resolve_caption_font(caption_cfg.get("font_name", "Montserrat ExtraBold"))
         print(f"Clip {index}: caption font → {caption_cfg['font_name']}", file=sys.stderr)
-        write_ass(ass, words, seg.start, seg.end, caption_cfg, emphasis_indices=emphasis_indices)
-        vf += f",subtitles='{ass.as_posix().replace(chr(39), chr(92)+chr(39))}'"
-    run(["ffmpeg", "-y", "-ss", f"{seg.start:.3f}", "-i", str(video), "-t", f"{seg.end-seg.start:.3f}", "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(destination)])
+        write_ass(
+            ass, words, seg.start, seg.end, caption_cfg,
+            emphasis_indices=emphasis_indices,
+            title=clip_title,
+            canvas_w=out_w, canvas_h=out_h,
+            caption_zone_top=caption_zone_top,
+            caption_zone_bottom=caption_zone_bottom,
+            title_zone_top=title_zone_top,
+            title_zone_bottom=title_zone_bottom,
+        )
+        safe_ass = ass.as_posix().replace("'", "\\'")
+        vf += f",subtitles='{safe_ass}'"
+
+    run([
+        "ffmpeg", "-y",
+        "-ss", f"{seg.start:.3f}", "-i", str(video),
+        "-t", f"{seg.end - seg.start:.3f}",
+        "-vf", vf,
+        "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+        "-c:a", "aac", "-b:a", "192k",
+        "-movflags", "+faststart",
+        str(destination),
+    ])
 
 
 def main() -> int:

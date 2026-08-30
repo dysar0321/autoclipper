@@ -54,15 +54,41 @@ function updateModeBadge() {
   badge.className = cls;
 }
 
+// ── Layout mode toggle ────────────────────────────────────────────────────
+let layoutMode = 'fit';
+let bgFill = 'blur';
+
+document.querySelectorAll('.layoutBtn[data-mode]').forEach(btn => {
+  btn.onclick = () => {
+    layoutMode = btn.dataset.mode;
+    document.querySelectorAll('.layoutBtn[data-mode]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    // Show/hide fill selector and crop margin based on mode.
+    $('fillLabel').hidden  = layoutMode !== 'fit';
+    $('cropMarginLabel').hidden = layoutMode !== 'crop';
+  };
+});
+
+document.querySelectorAll('.layoutBtn[data-fill]').forEach(btn => {
+  btn.onclick = () => {
+    bgFill = btn.dataset.fill;
+    document.querySelectorAll('.layoutBtn[data-fill]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  };
+});
+
 // ── Options payload ───────────────────────────────────────────────────────
 function options() {
   return {
-    prompt:         $('prompt').value,
-    whisper_model:  $('model').value,
-    caption_preset: $('captionPreset').value,
-    crop_margin:    Number($('cropMargin').value),
-    use_groq:       $('useGroq').checked,
-    groq_api_key:   $('groqKey').value.trim(),
+    prompt:          $('prompt').value,
+    whisper_model:   $('model').value,
+    caption_preset:  $('captionPreset').value,
+    crop_margin:     Number($('cropMargin').value),
+    use_groq:        $('useGroq').checked,
+    groq_api_key:    $('groqKey').value.trim(),
+    layout_mode:     layoutMode,
+    background_fill: bgFill,
+    clip_title:      $('clipTitle').value.trim(),
   };
 }
 

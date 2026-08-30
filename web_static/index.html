@@ -73,7 +73,29 @@
         </select>
       </label>
 
-      <label>Crop framing <span id="cropLabel">Balanced (25%)</span>
+      <label>Layout
+        <div class="layoutToggle" role="group" aria-label="Layout mode">
+          <button class="layoutBtn active" id="layoutFit" data-mode="fit">
+            <span class="layoutIcon">▭</span> Fit <small>letterbox</small>
+          </button>
+          <button class="layoutBtn" id="layoutCrop" data-mode="crop">
+            <span class="layoutIcon">⬜</span> Crop <small>face-tracked</small>
+          </button>
+        </div>
+      </label>
+
+      <label id="fillLabel">Background fill
+        <div class="layoutToggle" role="group" aria-label="Background fill">
+          <button class="layoutBtn active" id="fillBlur" data-fill="blur">
+            <span class="layoutIcon">🌫</span> Blurred
+          </button>
+          <button class="layoutBtn" id="fillBlack" data-fill="black">
+            <span class="layoutIcon">⬛</span> Black
+          </button>
+        </div>
+      </label>
+
+      <label id="cropMarginLabel" hidden>Crop framing <span id="cropLabel">Balanced (25%)</span>
         <input id="cropMargin" type="range" min="0" max="0.6" step="0.05" value="0.25">
       </label>
 
@@ -84,6 +106,9 @@
   <section class="panel">
     <h2>3. Direction for this batch</h2>
     <textarea id="prompt" placeholder="Example: Bold yellow captions. Keep it punchy. No highlight colors. No captions. Top of screen."></textarea>
+    <label>Clip title / headline <small class="hint" style="display:inline;margin-left:6px">optional — shown in the upper zone above the video</small>
+      <input type="text" id="clipTitle" placeholder="e.g. I tried this for 30 days…">
+    </label>
     <button id="process">Process selected clips</button>
   </section>
 </section>

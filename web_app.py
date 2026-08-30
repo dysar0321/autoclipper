@@ -56,6 +56,8 @@ class SuggestRequest(BaseModel):
     crop_margin: float = Field(default=0.25, ge=0, le=0.6)
     use_groq: bool = False
     groq_api_key: str = ""
+    layout_mode: Literal["fit", "crop"] = "fit"
+    background_fill: Literal["blur", "black"] = "blur"
 
 
 class ClipRange(BaseModel):
@@ -72,6 +74,9 @@ class ProcessRequest(BaseModel):
     crop_margin: float = Field(default=0.25, ge=0, le=0.6)
     use_groq: bool = False
     groq_api_key: str = ""
+    layout_mode: Literal["fit", "crop"] = "fit"
+    background_fill: Literal["blur", "black"] = "blur"
+    clip_title: str = ""   # optional headline shown in the upper free zone (fit mode only)
 
 
 # ---------------------------------------------------------------------------
@@ -167,9 +172,13 @@ def config_for_prompt(
     crop_margin: float = 0.25,
     groq_api_key: str = "",
     use_groq: bool = False,
+    layout_mode: str = "fit",
+    background_fill: str = "blur",
 ) -> tuple[dict, bool]:
     cfg = copy.deepcopy(pipeline.DEFAULTS)
     cfg["crop_margin"] = crop_margin
+    cfg["layout_mode"] = layout_mode
+    cfg["background_fill"] = background_fill
     cfg["caption"].update(CAPTION_PRESETS[caption_preset])
 
     text = prompt.lower()
@@ -230,6 +239,7 @@ def suggest_worker(job_id: str, source: Path, request: SuggestRequest) -> None:
         cfg, _ = config_for_prompt(
             request.prompt, request.caption_preset, request.crop_margin,
             groq_api_key=groq_key, use_groq=request.use_groq,
+            layout_mode=request.layout_mode, background_fill=request.background_fill,
         )
         words, mode = transcribe_for_job(
             job_id, source, request.whisper_model,
@@ -261,6 +271,7 @@ def process_worker(job_id: str, source: Path, request: ProcessRequest) -> None:
         cfg, captions = config_for_prompt(
             request.prompt, request.caption_preset, request.crop_margin,
             groq_api_key=groq_key, use_groq=request.use_groq,
+            layout_mode=request.layout_mode, background_fill=request.background_fill,
         )
         duration = pipeline.video_duration(source)
         if any(item.end > duration or item.start >= item.end for item in request.clips):
@@ -303,6 +314,8 @@ def process_worker(job_id: str, source: Path, request: ProcessRequest) -> None:
                     source, segment, words, index, output, cfg, Path(temporary),
                     captions=captions, crop_margin=request.crop_margin,
                     emphasis_indices=emphasis_indices,
+                    layout_mode=request.layout_mode,
+                    clip_title=request.clip_title,
                 )
                 result_clips.append({
                     "start": item.start, "end": item.end,

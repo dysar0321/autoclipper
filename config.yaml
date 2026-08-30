@@ -7,6 +7,8 @@ silence_gap_seconds: 1.25
 max_processing_minutes: 90
 audio_sample_rate: 22050
 crop_margin: 0.25
+layout_mode: fit          # fit = letterbox (default) | crop = face-tracked crop
+background_fill: blur     # blur = blurred video fill | black = solid black bars
 
 scoring_weights:
   audio: 0.35
