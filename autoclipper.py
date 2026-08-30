@@ -782,6 +782,7 @@ def export_clip(
         )
 
     # ── burn captions ─────────────────────────────────────────────────────
+    sub_filter: str = ""
     if captions:
         ass = tempdir / f"clip_{index:02d}.ass"
         caption_cfg = dict(cfg["caption"])
@@ -798,18 +799,42 @@ def export_clip(
             title_zone_bottom=title_zone_bottom,
         )
         safe_ass = ass.as_posix().replace("'", "\\'")
-        vf += f",subtitles='{safe_ass}'"
+        sub_filter = f"subtitles='{safe_ass}'"
 
-    run([
-        "ffmpeg", "-y",
-        "-ss", f"{seg.start:.3f}", "-i", str(video),
-        "-t", f"{seg.end - seg.start:.3f}",
-        "-vf", vf,
-        "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-        "-c:a", "aac", "-b:a", "192k",
-        "-movflags", "+faststart",
-        str(destination),
-    ])
+    # ── build ffmpeg command ───────────────────────────────────────────────
+    # fit/blur mode produces a multi-input filtergraph (bg + fg overlay) that
+    # requires -filter_complex.  crop mode and black-fill use a simple chain
+    # that can use -vf.  The subtitles filter is appended to the final output
+    # in either case.
+    is_complex = mode == "fit" and fill == "blur"
+
+    if is_complex:
+        # vf already ends with "…,setsar=1"; append subtitles inside the chain.
+        fc = vf + (f",{sub_filter}" if captions else "")
+        cmd = [
+            "ffmpeg", "-y",
+            "-ss", f"{seg.start:.3f}", "-i", str(video),
+            "-t", f"{seg.end - seg.start:.3f}",
+            "-filter_complex", fc,
+            "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+            str(destination),
+        ]
+    else:
+        simple_vf = vf + (f",{sub_filter}" if captions else "")
+        cmd = [
+            "ffmpeg", "-y",
+            "-ss", f"{seg.start:.3f}", "-i", str(video),
+            "-t", f"{seg.end - seg.start:.3f}",
+            "-vf", simple_vf,
+            "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            "-c:a", "aac", "-b:a", "192k",
+            "-movflags", "+faststart",
+            str(destination),
+        ]
+
+    run(cmd)
 
 
 def main() -> int:

@@ -1,7 +1,8 @@
 /* Autoclipper — web UI controller */
 'use strict';
 
-let sourceId = null, pendingStart = null;
+document.addEventListener('DOMContentLoaded', function () {
+
 const $ = id => document.getElementById(id);
 const video = $('video');
 
@@ -19,7 +20,7 @@ function seconds(s) {
 function addRange(start = 0, end = 30, label = '') {
   const r = document.createElement('div');
   r.className = 'range';
-  r.innerHTML = `<input value="${time(start)}" aria-label="Start"><input value="${time(end)}" aria-label="End"><input value="${label}" placeholder="Label (optional)"><button aria-label="Remove">×</button>`;
+  r.innerHTML = `<input value="${time(start)}" aria-label="Start"><input value="${time(end)}" aria-label="End"><input value="${label}" placeholder="Label (optional)"><button type="button" aria-label="Remove">×</button>`;
   r.querySelector('button').onclick = () => r.remove();
   $('ranges').append(r);
 }
@@ -32,8 +33,7 @@ function ranges() {
 
 // ── Groq toggle ───────────────────────────────────────────────────────────
 $('useGroq').onchange = e => {
-  const on = e.target.checked;
-  $('groqFields').hidden = !on;
+  $('groqFields').hidden = !e.target.checked;
   updateModeBadge();
 };
 $('groqKey').oninput = updateModeBadge;
@@ -41,41 +41,58 @@ $('groqKey').oninput = updateModeBadge;
 function updateModeBadge() {
   const on = $('useGroq').checked;
   const hasKey = $('groqKey').value.trim().startsWith('gsk_');
-  let label, cls;
-  if (!on) {
-    label = 'OFF — fully local'; cls = 'modeBadge';
-  } else if (!hasKey) {
-    label = 'ON — paste your key above'; cls = 'modeBadge warn';
-  } else {
-    label = 'ON — Groq active'; cls = 'modeBadge active';
-  }
   const badge = $('modeBadge');
-  badge.textContent = label;
-  badge.className = cls;
+  if (!on) {
+    badge.textContent = 'OFF — fully local';
+    badge.className = 'modeBadge';
+  } else if (!hasKey) {
+    badge.textContent = 'ON — paste your key above';
+    badge.className = 'modeBadge warn';
+  } else {
+    badge.textContent = 'ON — Groq active';
+    badge.className = 'modeBadge active';
+  }
 }
 
-// ── Layout mode toggle ────────────────────────────────────────────────────
+// ── Layout / fill toggle ──────────────────────────────────────────────────
 let layoutMode = 'fit';
 let bgFill = 'blur';
 
+function setLayoutMode(mode) {
+  layoutMode = mode;
+  document.querySelectorAll('.layoutBtn[data-mode]').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+  $('fillLabel').hidden = (mode !== 'fit');
+  $('cropMarginLabel').hidden = (mode !== 'crop');
+}
+
+function setBgFill(fill) {
+  bgFill = fill;
+  document.querySelectorAll('.layoutBtn[data-fill]').forEach(b => {
+    b.classList.toggle('active', b.dataset.fill === fill);
+  });
+}
+
 document.querySelectorAll('.layoutBtn[data-mode]').forEach(btn => {
-  btn.onclick = () => {
-    layoutMode = btn.dataset.mode;
-    document.querySelectorAll('.layoutBtn[data-mode]').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    // Show/hide fill selector and crop margin based on mode.
-    $('fillLabel').hidden  = layoutMode !== 'fit';
-    $('cropMarginLabel').hidden = layoutMode !== 'crop';
-  };
+  btn.addEventListener('click', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    setLayoutMode(this.dataset.mode);
+  });
 });
 
 document.querySelectorAll('.layoutBtn[data-fill]').forEach(btn => {
-  btn.onclick = () => {
-    bgFill = btn.dataset.fill;
-    document.querySelectorAll('.layoutBtn[data-fill]').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-  };
+  btn.addEventListener('click', function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    setBgFill(this.dataset.fill);
+  });
 });
+
+// Set initial state to match HTML defaults
+setLayoutMode('fit');
+setBgFill('blur');
 
 // ── Options payload ───────────────────────────────────────────────────────
 function options() {
@@ -113,31 +130,29 @@ async function upload() {
 function watch(jobId, done) {
   $('progress').hidden = false;
   $('progressMode').textContent = '';
-
   const es = new EventSource(`/api/jobs/${jobId}/events`);
   es.onmessage = e => {
     const j = JSON.parse(e.data);
     $('stage').textContent = j.stage;
     $('bar').style.width = `${j.progress}%`;
     $('detail').textContent = j.error || `${j.progress}%`;
-
-    // Show transcription mode badge next to stage heading.
     if (j.transcription_mode) {
       const badge = $('progressMode');
       badge.textContent = j.transcription_mode === 'groq' ? '⚡ Groq' : '💻 Local';
       badge.className = j.transcription_mode === 'groq' ? 'modeBadge active' : 'modeBadge';
     }
-
     if (j.state === 'complete') { es.close(); done(j); }
     if (j.state === 'error')    { es.close(); alert(j.error); }
   };
 }
 
 // ── Controls ──────────────────────────────────────────────────────────────
+let sourceId = null, pendingStart = null;
+
 $('file').onchange = upload;
 video.ontimeupdate = () => $('clock').textContent = time(video.currentTime);
 $('setStart').onclick = () => { pendingStart = video.currentTime; };
-$('setEnd').onclick   = () => {
+$('setEnd').onclick = () => {
   if (pendingStart !== null) { addRange(pendingStart, video.currentTime); pendingStart = null; }
 };
 $('add').onclick = () => addRange(video.currentTime, Math.min(video.duration, video.currentTime + 30));
@@ -183,3 +198,5 @@ $('process').onclick = async () => {
     ).join('');
   });
 };
+
+}); // end DOMContentLoaded
