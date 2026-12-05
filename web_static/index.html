@@ -1,141 +1,198 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Autoclipper</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><main>
-<header>
-  <p class="eyebrow">LOCAL VIDEO STUDIO</p>
-  <h1>Autoclipper</h1>
-  <p>Choose the moments. We'll make them vertical.</p>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autoclipper</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- ── Top bar ─────────────────────────────────────────────────────────── -->
+<header class="topbar">
+  <div class="brand">
+    <svg class="brandMark" aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M10 9l4 3-4 3z"/></svg>
+    <span>Autoclipper</span>
+  </div>
+  <span class="sourceName" id="sourceName"></span>
+  <div class="spacer"></div>
+  <span class="modeBadge" id="modeBadge"><i></i><b>Fully local</b></span>
+  <button class="btn icon" id="openSettings" type="button" aria-label="Settings" title="Settings">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+  <button class="btn primary" id="process" type="button" disabled>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+    <span id="processLabel">Export clips</span>
+  </button>
 </header>
 
-<!-- ── GROQ SETTINGS PANEL ─────────────────────────────────────────── -->
-<section class="panel" id="groqPanel">
-  <div class="groqHeader">
-    <h2>Groq AI <span class="modeBadge" id="modeBadge">OFF — fully local</span></h2>
-    <label class="toggle" aria-label="Use Groq AI">
-      <input type="checkbox" id="useGroq">
-      <span class="slider"></span>
-    </label>
+<!-- ── Settings drawer ─────────────────────────────────────────────────── -->
+<dialog class="drawer" id="settings" aria-labelledby="settingsTitle">
+  <div class="drawerHead">
+    <h2 id="settingsTitle">Settings</h2>
+    <button class="btn icon ghost" id="closeSettings" type="button" aria-label="Close settings">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
   </div>
-  <div id="groqFields" hidden>
-    <label>Groq API key
-      <input type="password" id="groqKey" placeholder="gsk_…" autocomplete="off" spellcheck="false">
-      <small class="hint">Stored only in this browser tab — never sent anywhere except Groq's API. Get one free at <a href="https://console.groq.com" target="_blank" rel="noopener">console.groq.com</a>.</small>
-    </label>
-    <ul class="groqFeatures">
-      <li>⚡ Whisper Large v3 Turbo transcription (faster + more accurate)</li>
-      <li>🧠 Llama 3 reads your direction prompt for structured settings</li>
-      <li>🎯 Smart emphasis detection — one call per clip, no guessing</li>
-    </ul>
-  </div>
-</section>
 
-<!-- ── UPLOAD ──────────────────────────────────────────────────────── -->
-<section id="upload" class="panel">
-  <h2>1. Add source video</h2>
+  <div class="field">
+    <span class="sectionLabel">Transcription model</span>
+    <div class="segmented" data-target="model" role="group" aria-label="Whisper model">
+      <button type="button" data-value="tiny">Tiny</button>
+      <button type="button" data-value="base">Base</button>
+      <button type="button" data-value="small">Small</button>
+    </div>
+    <select id="model" hidden>
+      <option value="tiny">tiny</option>
+      <option value="base" selected>base</option>
+      <option value="small">small</option>
+    </select>
+    <small class="hint">Tiny is fastest, Small is most accurate. Runs on your machine.</small>
+  </div>
+
+  <div class="field">
+    <div class="rowBetween">
+      <span class="sectionLabel">Groq AI (optional)</span>
+      <label class="toggle" aria-label="Use Groq AI">
+        <input type="checkbox" id="useGroq">
+        <span class="slider"></span>
+      </label>
+    </div>
+    <small class="hint">Faster, more accurate transcription and smarter caption emphasis, using Groq's hosted models.</small>
+    <div id="groqFields" hidden>
+      <label class="field">API key
+        <input type="password" id="groqKey" placeholder="gsk_…" autocomplete="off" spellcheck="false">
+      </label>
+      <small class="hint">Kept in this browser tab and sent only to Groq. Get a free key at <a href="https://console.groq.com" target="_blank" rel="noopener">console.groq.com</a>.</small>
+    </div>
+  </div>
+</dialog>
+
+<main class="app">
+
+<!-- ── Empty state / upload ────────────────────────────────────────────── -->
+<section id="upload" class="emptyState">
   <label class="drop">
     <input id="file" type="file" accept="video/*">
-    <span>Choose a video file</span>
-    <small>MP4, MOV, MKV, WebM, or AVI</small>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+    <span class="dropTitle">Drop in a long video</span>
+    <span class="dropSub">Pick the moments, we make them vertical. MP4, MOV, MKV, WebM or AVI.</span>
+    <span class="btn primary">Choose a file</span>
   </label>
-  <p id="uploadStatus"></p>
+  <p id="uploadStatus" class="status" role="status"></p>
 </section>
 
-<!-- ── EDITOR ─────────────────────────────────────────────────────── -->
-<section id="editor" hidden>
-  <div class="grid">
-    <div class="panel player">
-      <video id="video" controls></video>
-      <div class="controls">
-        <button id="setStart">Set start</button>
-        <button id="setEnd">Set end</button>
-        <span id="clock">00:00</span>
+<!-- ── Editor ──────────────────────────────────────────────────────────── -->
+<section id="editor" class="workspace" hidden>
+  <div class="stage">
+    <div class="viewers">
+      <div class="sourceView">
+        <div class="videoBox"><video id="video" playsinline></video></div>
+        <div class="transport">
+          <button class="btn icon" id="playPause" type="button" aria-label="Play">
+            <svg class="iconPlay" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></svg>
+            <svg class="iconPause" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>
+          </button>
+          <span class="timecode"><span id="clock">00:00:00</span><span class="dim"> / <span id="duration">00:00:00</span></span></span>
+          <div class="spacer"></div>
+          <button class="btn" id="setStart" type="button" title="Shortcut: I">Set start <kbd>I</kbd></button>
+          <button class="btn" id="setEnd" type="button" title="Shortcut: O">Set end <kbd>O</kbd></button>
+          <button class="btn ghost" id="suggest" type="button">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/></svg>
+            Suggest clips
+          </button>
+        </div>
+      </div>
+
+      <div class="previewView">
+        <div class="phone" id="phone">
+          <canvas id="previewCanvas" width="270" height="480" aria-label="Vertical output preview"></canvas>
+          <div class="previewTitle" id="previewTitle"></div>
+          <div class="previewCaption" id="previewCaption">THIS IS <em>HOW</em> IT LOOKS</div>
+        </div>
+        <span class="previewLabel">Output preview</span>
       </div>
     </div>
 
-    <div class="panel">
-      <h2>2. Edit clips</h2>
-      <div id="ranges"></div>
-      <button id="add" class="quiet">+ Add range</button>
-
-      <label>Whisper model
-        <select id="model">
-          <option value="tiny">Tiny — faster</option>
-          <option value="base" selected>Base — balanced</option>
-          <option value="small">Small — more accurate</option>
-        </select>
-      </label>
-
-      <label>Caption style
-        <select id="captionPreset">
-          <option value="mrbeast">MrBeast Bold</option>
-          <option value="clean">Clean Minimal</option>
-          <option value="yellow">Yellow Pop</option>
-        </select>
-      </label>
-
-      <div class="toggleGroup">
-        <span class="toggleLabel">Layout</span>
-        <div class="layoutToggle" role="group" aria-label="Layout mode">
-          <button class="layoutBtn active" id="layoutFit" data-mode="fit" type="button">
-            <span class="layoutIcon">▭</span> Fit <small>letterbox</small>
-          </button>
-          <button class="layoutBtn" id="layoutCrop" data-mode="crop" type="button">
-            <span class="layoutIcon">⬜</span> Crop <small>face-tracked</small>
-          </button>
-        </div>
+    <div class="timelinePanel">
+      <div class="ruler" id="ruler" aria-hidden="true"></div>
+      <div class="track" id="track">
+        <div class="trackClips" id="trackClips"></div>
+        <div class="playhead" id="playhead"></div>
+        <div class="pendingMark" id="pendingMark" hidden></div>
       </div>
-
-      <div class="toggleGroup" id="fillLabel">
-        <span class="toggleLabel">Background fill</span>
-        <div class="layoutToggle" role="group" aria-label="Background fill">
-          <button class="layoutBtn active" id="fillBlur" data-fill="blur" type="button">
-            <span class="layoutIcon">🌫</span> Blurred
-          </button>
-          <button class="layoutBtn" id="fillBlack" data-fill="black" type="button">
-            <span class="layoutIcon">⬛</span> Black
-          </button>
-        </div>
+      <div class="rangeList">
+        <div id="ranges"></div>
+        <button id="add" class="btn ghost small" type="button">+ Add clip</button>
       </div>
+    </div>
+  </div>
 
+  <aside class="inspector" aria-label="Clip settings">
+    <div class="field">
+      <span class="sectionLabel">Captions</span>
+      <div class="presetCards" data-target="captionPreset" role="group" aria-label="Caption style">
+        <button type="button" data-value="mrbeast" class="preset preset-mrbeast"><span>Aa</span>Bold</button>
+        <button type="button" data-value="clean" class="preset preset-clean"><span>Aa</span>Clean</button>
+        <button type="button" data-value="yellow" class="preset preset-yellow"><span>Aa</span>Yellow pop</button>
+      </div>
+      <select id="captionPreset" hidden>
+        <option value="mrbeast" selected>mrbeast</option>
+        <option value="clean">clean</option>
+        <option value="yellow">yellow</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <span class="sectionLabel">Framing</span>
+      <div class="segmented" role="group" aria-label="Layout mode">
+        <button class="layoutBtn active" id="layoutFit" data-mode="fit" type="button">Fit</button>
+        <button class="layoutBtn" id="layoutCrop" data-mode="crop" type="button">Face crop</button>
+      </div>
+      <div class="segmented" id="fillLabel" role="group" aria-label="Background fill">
+        <button class="layoutBtn active" id="fillBlur" data-fill="blur" type="button">Blurred</button>
+        <button class="layoutBtn" id="fillBlack" data-fill="black" type="button">Black</button>
+      </div>
       <div id="cropMarginLabel" hidden>
-        <label>Crop framing <span id="cropLabel">Balanced (25%)</span>
+        <label class="field"><span>Room around the face <span id="cropLabel" class="dim">Balanced (25%)</span></span>
           <input id="cropMargin" type="range" min="0" max="0.6" step="0.05" value="0.25">
         </label>
       </div>
-
-      <button id="suggest" class="quiet">Suggest clips (optional)</button>
     </div>
-  </div>
 
-  <section class="panel">
-    <h2>3. Direction for this batch</h2>
-    <textarea id="prompt" placeholder="Example: Bold yellow captions. Keep it punchy. No highlight colors. No captions. Top of screen."></textarea>
-    <label>Clip title / headline <small class="hint" style="display:inline;margin-left:6px">optional — shown in the upper zone above the video</small>
-      <input type="text" id="clipTitle" placeholder="e.g. I tried this for 30 days…">
-    </label>
-    <button id="process">Process selected clips</button>
-  </section>
+    <div class="field">
+      <span class="sectionLabel">Headline and direction</span>
+      <label class="field"><span>Headline <span class="dim">· optional, shown above the video</span></span>
+        <input type="text" id="clipTitle" placeholder="I tried this for 30 days…">
+      </label>
+      <label class="field">Direction for this batch
+        <textarea id="prompt" placeholder="Keep it punchy. Bold yellow captions. Top of screen."></textarea>
+      </label>
+    </div>
+  </aside>
 </section>
 
-<!-- ── PROGRESS ───────────────────────────────────────────────────── -->
-<section id="progress" class="panel" hidden>
+<!-- ── Progress ────────────────────────────────────────────────────────── -->
+<section id="progress" class="progressToast" hidden role="status">
   <div class="progressHead">
-    <h2 id="stage">Preparing…</h2>
-    <span class="modeBadge" id="progressMode"></span>
+    <strong id="stage">Preparing…</strong>
+    <span class="pill" id="progressMode"></span>
+    <span class="spacer"></span>
+    <span id="detail" class="dim"></span>
   </div>
   <div class="bar"><i id="bar"></i></div>
-  <p id="detail"></p>
 </section>
 
-<!-- ── RESULTS ────────────────────────────────────────────────────── -->
-<section id="results" hidden>
+<!-- ── Results ─────────────────────────────────────────────────────────── -->
+<section id="results" class="results" hidden>
   <div class="resultsHead">
     <h2>Finished clips</h2>
-    <a id="zip" class="button">Download all (.zip)</a>
+    <a id="zip" class="btn primary">Download all (.zip)</a>
   </div>
   <div id="resultGrid" class="resultGrid"></div>
 </section>
 
 </main>
 <script src="/static/app.js"></script>
-</body></html>
+</body>
+</html>
